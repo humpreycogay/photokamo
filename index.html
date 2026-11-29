@@ -867,7 +867,7 @@
       <fieldset class="batch-modes" id="batchModes">
         <legend>Download as</legend>
         <label class="batch-mode"><input type="radio" name="mode" value="zip"><span><strong>One ZIP file</strong><small id="batchZipName"></small></span></label>
-        <label class="batch-mode"><input type="radio" name="mode" value="separate"><span><strong>Separate files</strong><small>Your browser may ask to allow several downloads</small></span></label>
+        <label class="batch-mode"><input type="radio" name="mode" value="separate"><span><strong>Separate files</strong><small id="batchSeparateHint">Your browser may ask to allow several downloads</small></span></label>
       </fieldset>
       <fieldset>
         <legend>Size</legend>
@@ -896,6 +896,7 @@
         <div class="batch-bar"><span id="batchBar"></span></div>
       </div>
       <p class="export-status" id="batchStatus" role="status"></p>
+      <ul class="batch-files" id="batchFiles" aria-label="Photos to save" hidden></ul>
       <div class="apply-actions">
         <button class="button button-ghost" id="batchCancel" type="button">Cancel</button>
         <button class="button button-ghost" id="batchShare" type="button" hidden>Share</button>

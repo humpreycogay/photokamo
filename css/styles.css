@@ -389,6 +389,10 @@ body[data-tab=crop] #fullscreenButton { display:none; }
 .batch-bar span { display:block; width:0; height:100%; background:var(--ok); transition:width .2s ease; }
 .batch-card .export-status { margin:0; font-size:var(--fs-md); color:var(--text-2); }
 .batch-card .export-status:empty { display:none; }
+.batch-files { display:flex; flex-direction:column; gap:8px; margin:0; padding:0; list-style:none; }
+.batch-files li { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.batch-files span { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:var(--fs-md); color:var(--text-2); }
+.batch-files .button { flex:none; min-height:var(--tap); }
 .apply-actions .button { min-height:var(--tap); }
 .control-tabs { flex:none; display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:2px; margin:16px 20px 0; padding:4px; border-radius:12px; background:var(--bg); }
 .control-tabs button { min-height:40px; border:0; border-radius:9px; background:transparent; color:var(--text-muted); font-weight:500; cursor:pointer; }

@@ -414,9 +414,36 @@ async function renderBatch(photos, each = null) {
   if (!each) batch.prepared = { key, files };
   return files;
 }
+// Phones let one tap start one download: later scripted ones are dropped (or replace the pending prompt), and a render
+// outlasts the tap anyway. So on touch devices, separate files are rendered first and each is saved by its own tap.
+const tapToSave = matchMedia('(pointer: coarse)').matches;
+let batchUrls = [];
+function clearBatchFiles() {
+  const urls = batchUrls; batchUrls = [];
+  if (urls.length) setTimeout(() => urls.forEach(url => URL.revokeObjectURL(url)), 60000); // a save just tapped may still be waiting for its prompt
+  $('#batchFiles').replaceChildren(); $('#batchFiles').hidden = true;
+}
+function showBatchFiles(files) {
+  clearBatchFiles();
+  $('#batchFiles').replaceChildren(...files.map(file => {
+    const row = document.createElement('li'), name = document.createElement('span'), link = document.createElement('a'), url = URL.createObjectURL(file);
+    batchUrls.push(url);
+    name.textContent = file.name;
+    link.className = 'button button-secondary'; link.href = url; link.download = file.name; link.textContent = 'Save'; link.setAttribute('aria-label', `Save ${file.name}`);
+    link.addEventListener('click', () => { link.className = 'button button-ghost'; link.textContent = 'Save again'; link.setAttribute('aria-label', `Save again ${file.name}`); });
+    row.append(name, link);
+    return row;
+  }));
+  $('#batchFiles').hidden = false; elements.batchProgress.hidden = true;
+  syncBatch();
+  const lead = `Your photos are ready. Tap Save on each one${canShareFiles ? ', or Share to send them all at once' : ''}.`;
+  if (!reportOverTarget(lead)) elements.batchStatus.textContent = lead;
+  $('#batchFiles a').focus({ preventScroll: true }); elements.batchStatus.scrollIntoView({ block: 'start' });
+}
 function openBatch() {
   const photos = selectedPhotos(); if (!photos.length) return;
-  batch.prepared = null;
+  batch.prepared = null; clearBatchFiles();
+  if (tapToSave) $('#batchSeparateHint').textContent = `Save each with a tap${canShareFiles ? ', or all at once with Share' : ''}`;
   $('#batchTitle').textContent = `Export ${plural(photos.length, 'photo')}`;
   elements.batchZipName.textContent = `${zipName(photos.length)} · one download`;
   $('#batchThumbs').replaceChildren(...photos.slice(0, 6).map(photo => {
@@ -446,10 +473,14 @@ function syncBatch() {
   $('#batchQualityOutput').value = `${elements.batchQuality.value}%`;
   elements.batchForm.querySelectorAll('[name=mode]').forEach(input => { input.disabled = running; });
   if (running) elements.batchProgress.hidden = false;
+  // The Save list belongs to one set of options: it goes when they change.
+  if (batchUrls.length && (running || elements.batchForm.elements.mode.value !== 'separate' || batch.prepared?.key !== batchKey(selectedPhotos()))) { clearBatchFiles(); elements.batchStatus.textContent = ''; }
+  const listed = batchUrls.length > 0;
+  elements.batchDownload.hidden = listed;
   elements.batchDownload.disabled = running;
   elements.batchDownload.textContent = `Download ${count}`;
   elements.batchShare.hidden = !canShareFiles; elements.batchShare.disabled = running;
-  elements.batchCancel.textContent = running ? 'Stop' : 'Cancel';
+  elements.batchCancel.textContent = running ? 'Stop' : listed ? 'Done' : 'Cancel';
   elements.batchCancel.disabled = running && batch.cancel;
 }
 async function downloadBatch() {
@@ -458,7 +489,10 @@ async function downloadBatch() {
   try { localStorage.setItem(BATCH_MODE_KEY, batch.mode); } catch { /* remembered for this visit only */ }
   elements.batchStatus.textContent = '';
   try {
-    if (batch.mode === 'separate') {
+    if (batch.mode === 'separate' && tapToSave && photos.length > 1) {
+      const files = await renderBatch(photos);
+      if (files) showBatchFiles(files);
+    } else if (batch.mode === 'separate') {
       // Each file downloads as soon as it is ready; a short gap keeps browsers from dropping some.
       const files = await renderBatch(photos, async file => { downloadBlob(file, file.name); await new Promise(resolve => setTimeout(resolve, 300)); });
       if (!files) return;
@@ -477,11 +511,11 @@ async function downloadBatch() {
   } finally { elements.batchProgressText.textContent = 'Rendering full quality'; }
 }
 /** Photos the max file size couldn't be met for (never resized silently): listed in the dialog, which stays open. */
-function reportOverTarget() {
+function reportOverTarget(lead = 'Saved.') {
   const leaked = batch.leaked || [], names = batch.overTarget || []; if (!names.length && !leaked.length) return false;
   const note = leaked.length ? ` This browser wrote metadata into ${plural(leaked.length, 'file')} (${leaked.slice(0, 3).join(', ')}): check before sharing.` : '';
-  if (!names.length) { elements.batchStatus.textContent = `Saved.${note}`; return true; }
-  elements.batchStatus.textContent = `Saved. ${plural(names.length, 'photo')} couldn’t get under ${formatTarget(sizePrefs.batchTarget)} even at the lowest quality, so ${names.length === 1 ? 'it is' : 'they are'} over: ${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${names.length - 5} more` : ''}. Choose a smaller Custom size for ${names.length === 1 ? 'it' : 'them'}.${note}`;
+  if (!names.length) { elements.batchStatus.textContent = `${lead}${note}`; return true; }
+  elements.batchStatus.textContent = `${lead} ${plural(names.length, 'photo')} couldn’t get under ${formatTarget(sizePrefs.batchTarget)} even at the lowest quality, so ${names.length === 1 ? 'it is' : 'they are'} over: ${names.slice(0, 5).join(', ')}${names.length > 5 ? ` and ${names.length - 5} more` : ''}. Choose a smaller Custom size for ${names.length === 1 ? 'it' : 'them'}.${note}`;
   return true;
 }
 // Share needs a fresh tap: the first tap renders the files, then sharing is one more tap.
@@ -496,6 +530,8 @@ async function shareBatch() {
     elements.batchDialog.close(); toast('Shared.');
   } catch (error) {
     if (error?.name === 'AbortError') return;
+    // Refused on a fresh tap with the files ready: too many or too big for this browser (Android allows about 10), so trying again won't help.
+    if (error?.name === 'NotAllowedError' && ready) { elements.batchStatus.textContent = 'This browser can’t share this many photos at once. Save them separately or as one ZIP.'; return; }
     if (error?.name === 'NotAllowedError') { elements.batchStatus.textContent = 'Your photos are ready. Tap Share again.'; return; }
     console.error(error); elements.batchStatus.textContent = 'Sharing failed. Try Download instead.';
   }
@@ -503,6 +539,8 @@ async function shareBatch() {
 function buildBatch() {
   elements.batchForm.addEventListener('submit', event => { event.preventDefault(); downloadBatch(); });
   elements.batchShare.addEventListener('click', shareBatch);
+  $('#batchModes').addEventListener('change', syncBatch);
+  elements.batchDialog.addEventListener('close', clearBatchFiles);
   $('#batchSizes').addEventListener('click', event => { const button = event.target.closest('[data-batch-size]'); if (!button || batch.running) return; sizePrefs.batch = button.dataset.batchSize; saveSizePrefs(); syncBatch(); });
   buildCustomSize($('#batchCustom'), syncBatch);
   buildCustomSize($('#exportCustom'), () => { syncExportOptions(); schedulePrepare(400); });
