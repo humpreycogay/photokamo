@@ -906,11 +906,11 @@ body.film-expert .app-shell { grid-template-columns:minmax(0,1fr) var(--panel-w)
 .adv-footer { flex:none; display:flex; gap:8px; padding:14px 20px; border-top:1px solid var(--line); }
 .adv-save { flex:1; min-height:var(--tap); }
 .adv-export { min-height:var(--tap); }
-@media (max-width:900px) { .adv-export { display:none; } } /* phones export from Share my looks */
-@media (min-width:901px) { /* with Delete look: Save and Export on one row, Delete and Reset on the next */
-  .adv-footer:has(#deleteMyLook:not([hidden])) { flex-wrap:wrap; }
-  .adv-footer:has(#deleteMyLook:not([hidden])) .adv-save { flex-basis:60%; }
-  .adv-footer:has(#deleteMyLook:not([hidden])) .button-quiet { flex:1; }
+@media (max-width:900px) { .adv-export { display:none; } } /* phones use Share my looks */
+@media (min-width:901px) { /* Save on its own row; the rest share the next one */
+  .adv-footer { flex-wrap:wrap; }
+  .adv-save { flex-basis:100%; }
+  .adv-footer .button:not(.adv-save) { flex:1 0 auto; padding:0 8px; }
 }
 .adv-credit { margin:0; padding:0 20px 14px; font-size:var(--fs-xs); line-height:1.45; color:var(--text-muted); }
 

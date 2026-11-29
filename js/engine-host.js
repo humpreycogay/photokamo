@@ -10,7 +10,7 @@ import { canvasLimit } from './collage/export.js';
 import { engineById, engines, loadCredits, loadEngine } from './engines/registry.js';
 import { setFullRender } from './export.js';
 import { applySettings, change, cloneParams, sameSnapshot, snapshot } from './history.js';
-import { backToLook, deleteMyLook, exportCurrentLook, saveAsMyLook, syncDeleteMyLook, syncDownloadBadges, syncLooks } from './looks.js';
+import { backToLook, deleteMyLook, exportCurrentLook, importLook, saveAsMyLook, syncDeleteMyLook, syncDownloadBadges, syncLooks } from './looks.js';
 import { isNeutral as opticsNeutral, opticsRenderKey } from './optics/index.js';
 import { bindHistorySlider, syncAdjustments } from './panels/adjust.js';
 import { cropKey, syncCrop } from './panels/crop.js';
@@ -260,6 +260,9 @@ function buildAdvancedPanel() {
   });
   $('#advResetAll').addEventListener('click', () => { const module = activeModule(); if (module) change(() => { state.engineParams[state.engine] = module.defaultParams(); state.myLookId = null; }); });
   $('#saveMyLook').addEventListener('click', saveAsMyLook);
+  const importInput = $('#importLookInput');
+  $('#importLook').addEventListener('click', () => importInput.click());
+  importInput.addEventListener('change', () => { const file = importInput.files[0]; importInput.value = ''; if (file) importLook(file); });
   $('#exportLook').addEventListener('click', exportCurrentLook);
   $('#backToLook').addEventListener('click', backToLook);
   $('#advBackToLook').addEventListener('click', backToLook);
