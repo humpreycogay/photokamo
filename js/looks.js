@@ -166,6 +166,7 @@ async function pickMyLook(id) {
   catch (error) { console.error(error); toast(`The ${engineById(look.engine).label} engine could not be loaded. Check your connection and try again.`); return; }
   if (tap !== filmLookTap) return;
   change(() => { state.engine = look.engine; state.engineParams[look.engine] = module.normalizeParams(look.params); state.myLookId = id; });
+  return true;
 }
 function saveAsMyLook() {
   const params = advParams(); if (!params) return;
@@ -221,30 +222,54 @@ function cleanSharedLook(item) {
   if (!name || !entries.length || entries.length > 500) return null;
   return { name, engine: typeof item.engine === 'string' && engineById(item.engine) ? item.engine : legacyEngineId, params: cloneParams(Object.fromEntries(entries)) };
 }
-/** Adds the looks in a shared file to Mine. Looks already there (same name and settings) are skipped; no photo changes. */
-async function importMyLooks(file) {
-  const fail = message => { $('#shareLooksStatus').textContent = message; };
+/**
+ * Adds the looks in a shared file to Mine. Looks already there (same name and settings) are skipped; no photo changes.
+ * Returns { looks, added, same, stored }, where `looks` are the file's looks as they are in Mine, or { error }.
+ */
+async function addSharedLooks(file) {
   let data = null;
   try { if (file.size <= LOOKS_FILE.maxBytes) data = JSON.parse(await file.text()); } catch { /* not JSON: reported below */ }
-  if (!data || data.app !== 'PhotoKamo' || data.type !== 'looks' || !Array.isArray(data.looks)) { fail(`“${file.name}” is not a PhotoKamo looks file.`); return; }
-  if (!(data.version <= LOOKS_FILE.version)) { fail('This file was made by a newer PhotoKamo. Reload the page to update, then try again.'); return; }
+  if (!data || data.app !== 'PhotoKamo' || data.type !== 'looks' || !Array.isArray(data.looks)) return { error: `“${file.name}” is not a PhotoKamo looks file.` };
+  if (!(data.version <= LOOKS_FILE.version)) return { error: 'This file was made by a newer PhotoKamo. Reload the page to update, then try again.' };
   const key = look => JSON.stringify([look.name, look.engine, look.params]);
-  const known = new Set(myLooks.map(key)); const added = []; const stamp = Date.now().toString(36);
+  const known = new Map(myLooks.map(look => [key(look), look])); const looks = new Set(); const added = []; const stamp = Date.now().toString(36);
   let same = 0;
   for (const item of data.looks) {
     const look = cleanSharedLook(item); if (!look) continue;
-    if (known.has(key(look))) { same++; continue; }
+    const match = known.get(key(look));
+    if (match) { same++; looks.add(match); continue; }
     if (myLooks.length + added.length >= LOOKS_FILE.maxLooks) break;
-    known.add(key(look)); added.push({ id: `mine-${stamp}-${added.length}`, ...look, thumb: null });
+    const entry = { id: `mine-${stamp}-${added.length}`, ...look, thumb: null };
+    known.set(key(look), entry); looks.add(entry); added.push(entry);
   }
-  if (!added.length) { fail(same ? 'You already have every look in this file.' : myLooks.length >= LOOKS_FILE.maxLooks ? `Mine is full (${LOOKS_FILE.maxLooks} looks). Delete some, then try again.` : 'This file has no looks PhotoKamo can use.'); return; }
-  myLooks = [...myLooks, ...added];
-  const stored = saveMyLooks();
-  buildMyLookTiles();
-  state.filter = 'Mine'; syncLooks();
+  if (!looks.size) return { error: myLooks.length >= LOOKS_FILE.maxLooks ? `Mine is full (${LOOKS_FILE.maxLooks} looks). Delete some, then try again.` : 'This file has no looks PhotoKamo can use.' };
+  let stored = true;
+  if (added.length) {
+    myLooks = [...myLooks, ...added];
+    stored = saveMyLooks();
+    buildMyLookTiles();
+    state.filter = 'Mine'; syncLooks();
+  }
+  return { looks: [...looks], added, same, stored };
+}
+const addedText = ({ added, same, stored }) => `Added ${plural(added.length, 'look')} to Mine${same ? ` (${same} already there)` : ''}${stored ? '.' : ' for this visit only (browser storage is unavailable).'}`;
+const ALL_KNOWN = 'You already have every look in this file.';
+/** Share my looks' Import: adds to Mine only. */
+async function importMyLooks(file) {
+  const result = await addSharedLooks(file);
+  if (result.error || !result.added.length) { $('#shareLooksStatus').textContent = result.error || ALL_KNOWN; return; }
   $('#shareLooksDialog').close();
-  elements.lookGrid.querySelector(`[data-mine="${added[0].id}"]`)?.scrollIntoView({ block: 'nearest' });
-  toast(`Added ${plural(added.length, 'look')} to Mine${same ? ` (${same} already there)` : ''}${stored ? '.' : ' for this visit only (browser storage is unavailable).'}`);
+  elements.lookGrid.querySelector(`[data-mine="${result.added[0].id}"]`)?.scrollIntoView({ block: 'nearest' });
+  toast(addedText(result));
+}
+/** Film settings' Import: adds to Mine like Share my looks; a one-look file is also applied to the photo (one undo step). */
+async function importLook(file) {
+  const result = await addSharedLooks(file);
+  if (result.error) { toast(result.error); return; }
+  const { looks: [look], added, stored } = result;
+  if (result.looks.length > 1) { toast(added.length ? addedText(result) : ALL_KNOWN); return; }
+  if (!await pickMyLook(look.id)) return;
+  toast(!added.length ? `Applied “${look.name}”, already in Mine.` : stored ? `Added “${look.name}” to Mine and applied it.` : `Applied “${look.name}”. It is in Mine for this visit only (browser storage is unavailable).`);
 }
 function buildShareLooks() {
   const dialog = $('#shareLooksDialog'), input = $('#importLooksInput');
@@ -562,4 +587,4 @@ async function pumpFilmThumbs() {
 }
 
 // ↓ shared with other editor modules (generated by the v3 split)
-export { backToLook, buildLooks, currentMyLook, deleteMyLook, drawCover, engineReady, exportCurrentLook, filmFilterMatches, filmTileLooks, filterMatches, pickEngineFor, pickFilmLook, pickLook, renderFilmPreviews, saveAsMyLook, syncDeleteMyLook, syncDownloadBadges, syncLooks, toggleFavorite };
+export { backToLook, buildLooks, currentMyLook, deleteMyLook, drawCover, engineReady, exportCurrentLook, filmFilterMatches, filmTileLooks, filterMatches, importLook, pickEngineFor, pickFilmLook, pickLook, renderFilmPreviews, saveAsMyLook, syncDeleteMyLook, syncDownloadBadges, syncLooks, toggleFavorite };
