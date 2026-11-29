@@ -359,6 +359,9 @@
             <button class="filter-icon favorites-filter" id="favoritesFilter" type="button" aria-pressed="false" aria-label="Show favorites" title="Favorites">
               <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/></svg>
             </button>
+            <button class="filter-icon" id="shareLooksButton" type="button" aria-haspopup="dialog" aria-label="Share my looks: export or import a file" title="Share my looks">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 15V4"/><path d="M8 8l4-4 4 4"/><path d="M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>
+            </button>
           </div>
           <div class="frame-apply-all" id="looksApplyAll" hidden>
             <button class="button button-ghost" id="looksApplySelectedButton" type="button">Apply to selected photos</button>
@@ -995,6 +998,21 @@
     <article class="dialog-card about-card engine-about">
       <button class="dialog-close" id="engineAboutClose" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" stroke-width="1.9"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       <div id="engineAboutBody"></div>
+    </article>
+  </dialog>
+
+  <dialog id="shareLooksDialog" aria-labelledby="shareLooksTitle">
+    <article class="dialog-card share-looks-card">
+      <button class="dialog-close" id="shareLooksClose" aria-label="Close"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" stroke-width="1.9"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      <p class="eyebrow">My looks</p><h2 id="shareLooksTitle">Share my looks</h2>
+      <p id="shareLooksText"></p>
+      <p>The file holds look names and film settings only, never your photos.</p>
+      <div class="share-looks-actions">
+        <button class="button button-primary" id="exportMyLooks" type="button">Export my looks</button>
+        <button class="button button-ghost" id="importMyLooks" type="button">Import looks from a file</button>
+      </div>
+      <input id="importLooksInput" class="visually-hidden" type="file" accept=".json,application/json" aria-label="Choose a PhotoKamo looks file" tabindex="-1">
+      <p class="share-looks-status" id="shareLooksStatus" role="status"></p>
     </article>
   </dialog>
 
