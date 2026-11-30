@@ -3,7 +3,8 @@
 // looks never copy them (mergeSettings copies listed parts only); session recovery keeps them.
 import { change } from '../history.js';
 import { MAX_STROKES, makeStroke, nextRev, strokeGeometry, strokeMask } from '../heal/model.js';
-import { cropMatrix, regionPixels } from '../heal/render.js';
+import { cropMapping, regionPixels } from '../heal/render.js';
+import { isSkewed } from '../skew/geometry.js';
 import { $, elements, state, toast } from '../state.js';
 import { analyse } from './auto.js';
 
@@ -20,11 +21,12 @@ function view() {
   const rect = state.editedCanvas?.photoRect; if (!rect || !state.image) return null;
   if (ui.source && ui.sourceImage !== state.imageId) { ui.source = null; ui.setting = false; } // a set source belongs to its photo
   const width = state.image.naturalWidth || state.image.width, height = state.image.naturalHeight || state.image.height;
-  const { matrix, inverse, g } = cropMatrix(state.crop, width, height), sx = rect.width / g.width, sy = rect.height / g.height;
+  const { g, toBox, toImage } = cropMapping(state.crop, width, height), sx = rect.width / g.width, sy = rect.height / g.height;
   return {
-    width, height, scale: sx, rect,
-    toSource: (px, py) => { const p = inverse.transformPoint(new DOMPoint((px - rect.x) / sx, (py - rect.y) / sy)); return { x: p.x, y: p.y }; },
-    toPreview: (x, y) => { const p = matrix.transformPoint(new DOMPoint(x, y)); return { x: rect.x + p.x * sx, y: rect.y + p.y * sy }; }
+    width, height, rect,
+    scaleAt: (x, y) => { if (!isSkewed(state.crop)) return sx; const a = toBox(x - 1, y), b = toBox(x + 1, y), c = toBox(x, y - 1), d = toBox(x, y + 1); return sx * Math.sqrt(Math.abs((b.x - a.x) * (d.y - c.y) - (b.y - a.y) * (d.x - c.x))) / 2; }, // preview px per photo px there
+    toSource: (px, py) => toImage((px - rect.x) / sx, (py - rect.y) / sy),
+    toPreview: (x, y) => { const p = toBox(x, y); return { x: rect.x + p.x * sx, y: rect.y + p.y * sy }; }
   };
 }
 /** Client (CSS) point → overlay canvas px, for a canvas drawn with object-fit: contain (phones) or at its own size. */
@@ -93,27 +95,28 @@ function drawHealOverlay() {
     const geo = strokeGeometry(stroke, v.width, v.height), selected = index === ui.selected;
     // Outlines only (light over dark), so the healed result itself stays visible under the marks.
     ctx.lineWidth = (selected ? 1.5 : 1) * px;
-    for (const c of geo.centres) { const p = v.toPreview(c.x, c.y); circle(p.x, p.y, geo.radius * v.scale, 'rgba(0,0,0,.45)', null, selected ? [] : [3 * px, 3 * px]); }
+    for (const c of geo.centres) { const p = v.toPreview(c.x, c.y); circle(p.x, p.y, geo.radius * v.scaleAt(c.x, c.y), 'rgba(0,0,0,.45)', null, selected ? [] : [3 * px, 3 * px]); }
     ctx.lineWidth = (selected ? 1 : .75) * px;
-    for (const c of geo.centres) { const p = v.toPreview(c.x, c.y); circle(p.x, p.y, geo.radius * v.scale, selected ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.7)', null, selected ? [] : [3 * px, 3 * px]); }
+    for (const c of geo.centres) { const p = v.toPreview(c.x, c.y); circle(p.x, p.y, geo.radius * v.scaleAt(c.x, c.y), selected ? 'rgba(255,255,255,.95)' : 'rgba(255,255,255,.7)', null, selected ? [] : [3 * px, 3 * px]); }
     ctx.lineWidth = 1.5 * px;
     if (selected) {
       const first = v.toPreview(geo.centres[0].x, geo.centres[0].y), src = v.toPreview(geo.centres[0].x + geo.dx, geo.centres[0].y + geo.dy);
-      circle(first.x, first.y, geo.radius * v.scale, 'rgba(255,255,255,.95)'); circle(src.x, src.y, geo.radius * v.scale, 'rgba(255,255,255,.95)', null, [4 * px, 3 * px]);
+      circle(first.x, first.y, geo.radius * v.scaleAt(geo.centres[0].x, geo.centres[0].y), 'rgba(255,255,255,.95)'); circle(src.x, src.y, geo.radius * v.scaleAt(geo.centres[0].x + geo.dx, geo.centres[0].y + geo.dy), 'rgba(255,255,255,.95)', null, [4 * px, 3 * px]);
       ctx.beginPath(); ctx.setLineDash([2 * px, 3 * px]); ctx.moveTo(first.x, first.y); ctx.lineTo(src.x, src.y); ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.stroke();
     }
   });
   // The live stroke, the source (moving with the brush while painting) and the brush itself.
-  const radius = Math.min(ui.size, Math.max(v.width, v.height) / 4) * v.scale;
-  if (ui.drag) for (const point of ui.drag.path) { const p = v.toPreview(point.x, point.y); circle(p.x, p.y, radius, null, 'rgba(255,255,255,.22)'); } // only while painting
+  const radiusAt = point => Math.min(ui.size, Math.max(v.width, v.height) / 4) * v.scaleAt(point.x, point.y);
+  if (ui.drag) for (const point of ui.drag.path) { const p = v.toPreview(point.x, point.y); circle(p.x, p.y, radiusAt(point), null, 'rgba(255,255,255,.22)'); } // only while painting
   // The brush: under the pointer, or (keyboard) at the cursor while the photo has focus; nowhere otherwise.
   const brush = ui.hover || (overlay.matches(':focus-visible') ? cursorPreview(v) : null);
   if (ui.source) {
     const start = ui.drag?.path[0], at = ui.drag?.path.at(-1), s = start ? v.toPreview(ui.source.x + at.x - start.x, ui.source.y + at.y - start.y) : v.toPreview(ui.source.x, ui.source.y);
     ctx.setLineDash([]); ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.beginPath(); ctx.moveTo(s.x - 8 * px, s.y); ctx.lineTo(s.x + 8 * px, s.y); ctx.moveTo(s.x, s.y - 8 * px); ctx.lineTo(s.x, s.y + 8 * px); ctx.stroke();
-    circle(s.x, s.y, radius, 'rgba(0,0,0,.6)', null, [3 * px, 3 * px]);
+    circle(s.x, s.y, radiusAt(v.toSource(s.x, s.y)), 'rgba(0,0,0,.6)', null, [3 * px, 3 * px]);
   }
   if (!brush) return;
+  const radius = radiusAt(v.toSource(brush.x, brush.y));
   circle(brush.x, brush.y, radius, 'rgba(0,0,0,.7)'); ctx.lineWidth = .75 * px; circle(brush.x, brush.y, radius, 'rgba(255,255,255,.95)');
   if (ui.setting) { ctx.setLineDash([]); ctx.strokeStyle = 'rgba(255,255,255,.95)'; ctx.beginPath(); ctx.moveTo(brush.x - 10 * px, brush.y); ctx.lineTo(brush.x + 10 * px, brush.y); ctx.moveTo(brush.x, brush.y - 10 * px); ctx.lineTo(brush.x, brush.y + 10 * px); ctx.stroke(); }
 }

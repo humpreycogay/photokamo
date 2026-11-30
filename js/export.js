@@ -357,7 +357,7 @@ function downloadBlob(blob, name) {
 /** A photo's size after its crop (any photo, in view or not). */
 function photoCroppedSize(photo) {
   const { crop } = settingsOf(photo); if (isIdentityCrop(crop)) return { width: photo.width, height: photo.height };
-  const g = cropGeometry(photo.width, photo.height, crop); return { width: Math.round(g.width), height: Math.round(g.height) };
+  const g = cropGeometry(photo.width, photo.height, crop); return { width: Math.round(g.outWidth), height: Math.round(g.outHeight) };
 }
 /** A photo's final image (full size, its look, crop, edits and frame) as a canvas, within the device canvas limit. */
 async function renderPhotoFull(photo, engineModules, onProgress) {

@@ -20,7 +20,8 @@ import { syncLens } from './panels/lens.js';
 import { syncText } from './panels/text.js';
 import { renderQueue, scheduleActiveThumb } from './photos.js';
 import { defaultAdjustments } from './presets.js';
-import { adjustFull, applyZoom, croppedSource, originalSource, drawPreview, opticsSource, scheduleRender } from './preview.js';
+import { adjustFull, applyZoom, drawPreview, opticsSource, scheduleRender, syncOriginal } from './preview.js';
+import { isSkewed } from './skew/geometry.js';
 import { fullRenderKeyOf } from './render-keys.js';
 import { applyAdjustments, frameCanvas, renderImage } from './renderer.js';
 import { $, ADVANCED_DEBOUNCE, PREVIEW_EDGE, app, editCount, effectiveAdjustments, elements, isFilm, mobileQuery, sheetQuery, state, toast } from './state.js';
@@ -344,12 +345,12 @@ const engineInputPreview = () => (enginePreview.key === enginePreviewKey() ? eng
 const engineEdits = () => (editCount() ? effectiveAdjustments() : null);
 // The engine's input: the cropped photo at full size with the Lens optics, re-made when the crop or optics change.
 const bitmapKey = () => JSON.stringify([cropKey(), opticsRenderKey(state.optics)]);
-/** Input for an engine *preview*: with Lens optics on, they run at preview size (fast, like Basic), and that bitmap
+/** Input for an engine *preview*: with Lens optics or skew on, they run at preview size (fast, like Basic), and that bitmap
  *  goes to the engine as it is: the engine downsizes every preview input to its preview edge anyway and uses no
  *  other size (an upscale to full size cost a full-size bitmap for nothing). Render full quality and export use
  *  ensureBitmap(). */
 async function ensurePreviewBitmap() {
-  if (opticsNeutral(state.optics)) return ensureBitmap();
+  if (opticsNeutral(state.optics) && !isSkewed(state.crop)) return ensureBitmap();
   const key = bitmapKey();
   if (state.previewBitmap && state.previewBitmapKey === key) return state.previewBitmap;
   const edge = Math.max(PREVIEW_EDGE, activeModule()?.engineInfo.previewEdge ?? 0);
@@ -421,8 +422,7 @@ function showPreviewStatus(text) {
 function presentAdvanced(bitmap, frame) {
   state.editedCanvas = frameCanvas(bitmap, frame);
   const edge = activeModule()?.engineInfo.previewEdge ?? PREVIEW_EDGE;
-  const originalKey = JSON.stringify([frame, edge, cropKey()]);
-  if (state.originalKey !== originalKey) { state.originalCanvas = renderImage(originalSource(edge), defaultAdjustments, frame, edge); state.originalKey = originalKey; }
+  syncOriginal(frame, edge);
   elements.canvas.width = state.editedCanvas.width; elements.canvas.height = state.editedCanvas.height;
   applyZoom();
   drawPreview(); scheduleActiveThumb();
