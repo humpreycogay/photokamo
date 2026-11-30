@@ -24,6 +24,7 @@ import { $, PRESETS, app, elements, filmLookById, isFilm, mobileQuery, sheetQuer
 import { initRecovery } from './session/recovery.js';
 import { emptyHealing } from './heal/model.js';
 import { initTheme } from './theme.js';
+import { holdTutorial, initTutorial } from './tutorial.js';
 // ↑ imports
 // Film engines are NOT imported here: registry.js is a tiny list, and an engine's code,
 // worker and data load only when it is chosen as the engine (activateEngine).
@@ -33,7 +34,7 @@ import { initTheme } from './theme.js';
 
 
 // ---------- Wiring ----------
-initTheme(); buildLooks(); buildAdjustments(); buildMobileAdjust(); buildLens(); buildFrames(); buildCrop(); buildText(); buildAdvancedPanel(); buildStrip(); buildApply(); buildApplyRows(); buildBatch(); buildHistogram({ redraw: drawPreview }); buildAuto(); buildHeal(); syncControls(); updateButtons(); initRecovery();
+initTheme(); initTutorial(); buildLooks(); buildAdjustments(); buildMobileAdjust(); buildLens(); buildFrames(); buildCrop(); buildText(); buildAdvancedPanel(); buildStrip(); buildApply(); buildApplyRows(); buildBatch(); buildHistogram({ redraw: drawPreview }); buildAuto(); buildHeal(); syncControls(); updateButtons(); initRecovery();
 // Saved engines once the page is idle (Cache Storage names only; badge sizes wait for the film tiles).
 (window.requestIdleCallback || (callback => setTimeout(callback, 1500)))(() => syncDownloadBadges({ sizes: false }), { timeout: 3000 });
 document.body.dataset.tab = 'looks';
@@ -90,14 +91,16 @@ function setStartMode(mode) {
 }
 $('#startModes').addEventListener('click', event => { const card = event.target.closest('.start-mode'); if (card) setStartMode(card.dataset.mode); });
 $('#startCollageButton').addEventListener('click', () => { startCollagePending = true; elements.fileInput.click(); });
-elements.fileInput.addEventListener('cancel', () => { startCollagePending = false; });
+elements.fileInput.addEventListener('cancel', () => { startCollagePending = false; holdTutorial(false); });
 elements.fileInput.addEventListener('change', async event => {
   const forCollage = startCollagePending; startCollagePending = false;
+  if (forCollage) holdTutorial(true); // Collage Studio's own tour comes instead of the editor's
   const opened = await addFiles(event.target.files);
-  if (!forCollage || !opened.length || collage.active) return;
+  if (!forCollage || !opened.length || collage.active) { if (forCollage) holdTutorial(false); return; }
   if (opened.length >= 2) { app.selected = new Set(opened.map(photo => photo.id)); syncStrip(); }
   if (app.photos.length < 2) startCollagePending = true; // enterCollage asks for one more photo
   enterCollage();
+  if (collage.active) holdTutorial(false); // else it waits for the second photo
 });
 $('#chooseButton').addEventListener('click', () => elements.fileInput.click());
 $('#sampleButton').addEventListener('click', loadSample);

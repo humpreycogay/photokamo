@@ -220,6 +220,8 @@ async function warnIfLow(bytes) {
   } catch { /* no estimate */ }
 }
 function firstNotice() {
+  const tutorial = $('#tutorialDialog'); // it would cover the notice: wait until it closes
+  if (tutorial.open) { tutorial.addEventListener('close', firstNotice, { once: true }); return; }
   try { if (localStorage.getItem(NOTICE_KEY)) return; localStorage.setItem(NOTICE_KEY, '1'); } catch { return; }
   toast('Photos and edits are kept in this browser until you clear them (photo menu).');
 }

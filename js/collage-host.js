@@ -17,6 +17,7 @@ import { closeFullscreen, setHolding } from './preview.js';
 import { photoChanged, sessionChanged } from './session/recovery.js';
 import { textFont, textFonts } from './renderer.js';
 import { $, app, elements, mobileQuery, state, toast } from './state.js';
+import { offerTutorial } from './tutorial.js';
 // ↑ imports
 const collageEngines = new Set();
 let activeCollageId = null;
@@ -72,13 +73,13 @@ function enterCollage({ resume = false } = {}) {
   const created = collage.open(ids); // the same photos resume the collage in progress: no second saved copy
   if (created || !activeCollageId) activeCollageId = collageStore.save(collage.snapshot())?.id || null;
   syncSavedCollages();
-  updateButtons();
+  updateButtons(); offerTutorial();
 }
 function openSavedCollage(id) {
   const saved = collageStore.get(id); if (!saved || !state.image) return;
   setCollageReturn(false); const current = activePhoto(); if (current) current.settings = snapshot();
   setHolding(false); closeFullscreen(); collageReturnFocus = document.activeElement;
-  document.body.classList.add('collage-mode'); activeCollageId = id; collage.load(saved.doc); updateButtons();
+  document.body.classList.add('collage-mode'); activeCollageId = id; collage.load(saved.doc); updateButtons(); offerTutorial();
 }
 /** Deletes a saved collage after asking (the collage in progress forgets it if it was that one). */
 function deleteSavedCollage(id) {
