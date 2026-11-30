@@ -23,6 +23,7 @@ ES modules and the engine Workers need HTTP; opening index.html from disk does n
 - `js/engines/registry.js` – engine list (lazy `load()`); `js/engines/<id>/index.js` – engine contract
 - `engines/<id>/` – vendored engine source, licence, credits, runtime files. **Do not edit** unless the task says so; record any change in that engine's `credits.json` → `changes`.
 - `tools/engine-manifests.mjs` – regenerates `engines/*/manifest.json` (sizes + sha256). Run with Node after changing runtime files.
+- `tools/look-thumbs.html` – pre-renders the film tiles (`images/looks/*.webp`). Run again after changing a film look, the sample or the engine; `tools/check-film-looks.mjs` reports missing ones.
 
 ## Current redesign
 Follow `plan_workflow.md` (look search, analysis/Auto, IndexedDB recovery, exact export and healing) one task at a time. The collage implementation is complete through Task 9; Task 10's cross-reload saving must integrate with workflow Task 5 rather than creating a second photo store. Show a short plan before editing, then stop after the task's Check list and tell me what to verify. Finished plans are archived in `docs/archive/`. `plan_*.md` and `docs/archive/` are local working notes (ignored by git, so not in a fresh clone); `v3plan.md` and `CollagePlan.md` are tracked.

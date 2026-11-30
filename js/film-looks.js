@@ -7,7 +7,7 @@
 const ENGINE = 'kamo-film-engine';
 const look = (id, name, style, tags, description, values) => ({
   id: `film:${id}`, name, stock: name, style, tags, description,
-  engine: [ENGINE], values: { [ENGINE]: values }, thumb: `images/looks/${id}.jpg`,
+  engine: [ENGINE], values: { [ENGINE]: values }, thumb: `images/looks/${id}.webp`,
 });
 
 export const filmLooks = [
