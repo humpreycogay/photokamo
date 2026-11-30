@@ -49,10 +49,6 @@ function placeLookTools() {
 placeLookTools();
 elements.renderFull.addEventListener('click', renderFullQuality);
 elements.renderCancel.addEventListener('click', () => { cancelFullRender(); scheduleAdvancedRender(0); });
-elements.sheetRender.addEventListener('click', () => {
-  if (elements.sheetRender.getAttribute('aria-disabled') === 'true') return;
-  if (state.renderQuality === 'rendering') elements.renderCancel.click(); else renderFullQuality();
-});
 sheetQuery.addEventListener('change', () => { syncAdvancedPanel(); syncRenderStatus(); });
 // Phone sheet stage tabs: ←/→ Home/End move and select (automatic activation).
 elements.advPipeline.addEventListener('keydown', event => {

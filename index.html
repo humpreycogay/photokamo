@@ -285,7 +285,6 @@
       <div class="panel-body">
         <section class="tab-panel looks-panel" id="looksPanel" role="tabpanel" aria-labelledby="looksTab">
           <button class="sheet-grabber" id="sheetGrabber" type="button" aria-label="Expand controls"><span aria-hidden="true"></span></button>
-          <button class="sheet-view" id="sheetViewToggle" type="button" aria-pressed="false" aria-label="Dial view"><svg class="icon-sm" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 16h16M6 16v-3M10 16v-5M14 16v-3M18 16v-3"/><path d="M12 4v8"/></svg></button>
           <div class="expert-bar" id="expertBar">
             <button class="button button-quiet expert-cancel" id="expertCancel" type="button">Cancel</button>
             <h2 class="expert-title">Film settings</h2>
@@ -299,8 +298,6 @@
               <button class="button button-secondary engine-apply mobile-only" id="mobileApplyButton" type="button" hidden>Apply</button>
               <span class="engine-look-name mobile-only" id="engineLookName" aria-hidden="true"></span>
               <button class="icon-button film-settings-button mobile-only" type="button" data-film-settings aria-controls="advancedPanel" aria-expanded="false" aria-disabled="true" aria-label="Film settings (choose a film look first)"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></button>
-              <button class="sheet-render" id="sheetRenderButton" type="button" data-state="idle"><span class="sheet-render-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path class="icon-sparkle" d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path class="icon-check" d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="sheet-render-label">Render HQ</span></button>
-              <span class="visually-hidden" id="sheetRenderLive" role="status"></span>
               <button class="icon-button" id="engineAboutButton" type="button" aria-label="About this engine and its licence"><svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><path d="M12 7.5v.01"/></svg></button>
             </div>
             <div class="option-sheet" id="optionPicker" popover><span class="sheet-handle" aria-hidden="true"></span><h2 class="option-title" id="optionPickerTitle"></h2><div class="option-list" id="optionPickerList" role="listbox" tabindex="-1" aria-labelledby="optionPickerTitle"></div></div>
@@ -378,10 +375,10 @@
               <div class="dial-body" id="dialBody">
                 <div class="dial-head">
                   <span class="dial-label" id="dialLabel"></span>
-                  <span class="dial-value" id="dialValue" aria-hidden="true"></span>
+                  <div class="dial-ruler" id="dialRuler" aria-hidden="true"><div class="dial-scale" id="dialScale"><span class="dial-default" id="dialDefault"></span></div><span class="dial-needle"></span></div>
+                  <button class="dial-value" id="dialValue" type="button"></button>
                   <button class="adv-reset dial-reset" id="dialReset" type="button" hidden><svg class="adv-reset-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.7 9.7 0 0 0-6.7 2.8L3 8"/><path d="M3 3v5h5"/></svg><span class="visually-hidden" id="dialResetText">Reset</span></button>
                 </div>
-                <div class="dial-ruler" id="dialRuler" aria-hidden="true"><div class="dial-scale" id="dialScale"><span class="dial-default" id="dialDefault"></span></div><span class="dial-needle"></span></div>
                 <input class="visually-hidden" id="dialInput" type="range" aria-labelledby="dialLabel">
               </div>
               <p class="dial-empty" id="dialEmpty" hidden>This stage has no sliders. Its switches and choices are in the chips above.</p>
@@ -407,6 +404,19 @@
         <section class="tab-panel scroll-panel" id="adjustPanel" role="tabpanel" aria-labelledby="adjustTab" hidden>
           <div class="panel-heading"><h2>Adjustments <span class="auto-chip" id="autoChip" hidden title="Light and colour set by Auto">Auto</span></h2><button class="text-button" id="resetAdjustments" type="button">Reset my edits</button></div>
           <p class="engine-wait-note" data-engine-wait hidden></p>
+          <div class="mobile-adjust" id="mobileAdjust">
+            <div class="ma-groups" id="maGroups" role="tablist" aria-label="Adjustment groups"></div>
+            <div class="dial-chips" id="maTools" role="tabpanel"></div>
+            <div class="dial-body">
+              <div class="dial-head">
+                <span class="dial-label" id="maName">Exposure</span>
+                <div class="dial-ruler" id="maRuler" aria-hidden="true"><div class="dial-scale" id="maScale"><span class="dial-default" id="maDefault"></span></div><span class="dial-needle"></span></div>
+                <button class="dial-value" id="maValue" type="button"></button>
+                <button class="adv-reset dial-reset" id="maReset" type="button" hidden><svg class="adv-reset-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.7 9.7 0 0 0-6.7 2.8L3 8"/><path d="M3 3v5h5"/></svg><span class="visually-hidden" id="maResetText">Reset</span></button>
+              </div>
+              <input class="visually-hidden" id="maSlider" type="range" aria-labelledby="maName">
+            </div>
+          </div>
           <details class="histogram" id="histogram" open>
             <summary>Histogram</summary>
             <canvas class="histogram-graph" id="histogramCanvas" width="512" height="120" role="img" aria-label="Histogram of the edited photo: brightness and red, green and blue" aria-describedby="histogramText"></canvas>
@@ -421,16 +431,6 @@
           <p class="auto-reasons" id="autoReasons" hidden></p>
           <p class="slider-hint" id="adjustResetHint">Double-click a slider, or press Delete while it has focus, to reset it.</p>
           <div id="adjustmentControls"></div>
-          <div class="mobile-adjust" id="mobileAdjust">
-            <div class="ma-head">
-              <label class="ma-name" for="maSlider" id="maName">Exposure</label>
-              <span class="ma-value-wrap"><output class="ma-value" id="maValue" for="maSlider">0</output><button class="ma-reset" id="maReset" type="button">Reset</button></span>
-            </div>
-            <div class="ma-track"><span class="ma-zero" id="maZero" aria-hidden="true"></span><input id="maSlider" type="range" aria-describedby="maHint"></div>
-            <p class="ma-hint" id="maHint">Double-tap the slider to reset</p>
-            <div class="ma-groups" id="maGroups" role="tablist" aria-label="Adjustment groups"></div>
-            <div class="ma-tools" id="maTools" role="tabpanel"></div>
-          </div>
           <div class="frame-apply-all" id="adjustApplyAll" hidden>
             <button class="button button-ghost" id="adjustApplySelectedButton" type="button">Apply to selected photos</button>
             <button class="button button-ghost" id="adjustApplyAllButton" type="button">Apply to all photos</button>
