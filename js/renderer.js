@@ -1,5 +1,7 @@
 import { seededNoise, filmRandom as rnd, perforations, filmWear } from './film.js';
 import { fitPlan, halvingSteps } from './export/size.js';
+import { detailScale, invert, isSkewed, mul, project, rotation, scaling, skewMatrix, stretch, translate } from './skew/geometry.js';
+import { warp } from './skew/warp.js';
 
 const clamp = value => Math.max(0, Math.min(255, value));
 const hasAdjustments = adjustments => Object.values(adjustments).some(value => value !== 0);
@@ -442,17 +444,20 @@ export function scaledCanvas(image, maxEdge = 1400) {
 }
 
 // ---------- Crop ----------
-// crop = { ratio, swapped, x, y, w, h, zoom, rotate, flip, straighten }. Coordinates are in the
+// crop = { ratio, swapped, x, y, w, h, zoom, rotate, flip, straighten, skewV, skewH }. Coordinates are in the
 // "oriented" photo (after rotate 90° steps and flip), normalised 0–1: the box is centred on
 // (x, y), measures (w × W) / zoom by (h × H) / zoom px, and is turned by `straighten` degrees.
-export const defaultCrop = Object.freeze({ ratio: 'orig', swapped: false, platform: null, x: .5, y: .5, w: 1, h: 1, zoom: 1, rotate: 0, flip: false, straighten: 0 });
-export const isIdentityCrop = c => !c || (c.rotate % 360 === 0 && !c.flip && !c.straighten && c.x === .5 && c.y === .5 && c.w / c.zoom === 1 && c.h / c.zoom === 1);
+// skewV / skewH (degrees; js/skew/geometry.js) re-project the oriented photo first; the box lies in the result.
+export const defaultCrop = Object.freeze({ ratio: 'orig', swapped: false, platform: null, x: .5, y: .5, w: 1, h: 1, zoom: 1, rotate: 0, flip: false, straighten: 0, skewV: 0, skewH: 0 });
+export const isIdentityCrop = c => !c || (c.rotate % 360 === 0 && !c.flip && !c.straighten && !isSkewed(c) && c.x === .5 && c.y === .5 && c.w / c.zoom === 1 && c.h / c.zoom === 1);
 
-/** Oriented size (W, H), box size in px and box centre for a source of sourceWidth × sourceHeight. */
+/** Oriented size (W, H), box size in px and box centre for a source of sourceWidth × sourceHeight. outWidth × outHeight
+ *  is the size of the result: the box, or more with skew, so squeezed areas keep their detail. */
 export function cropGeometry(sourceWidth, sourceHeight, crop) {
   const turned = crop.rotate % 180 !== 0;
   const W = turned ? sourceHeight : sourceWidth, H = turned ? sourceWidth : sourceHeight;
-  return { W, H, width: crop.w * W / crop.zoom, height: crop.h * H / crop.zoom, cx: crop.x * W, cy: crop.y * H };
+  const g = { W, H, width: crop.w * W / crop.zoom, height: crop.h * H / crop.zoom, cx: crop.x * W, cy: crop.y * H }, detail = isSkewed(crop) ? detailScale(W, H, g, crop) : 1;
+  return { ...g, outWidth: g.width * detail, outHeight: g.height * detail };
 }
 /** Half-extents of the straightened box along the photo's axes. All four corners are inside the
  *  photo exactly when this bounding box is. */
@@ -474,6 +479,7 @@ export function drawOriented(ctx, image, crop, W, H, patches = null) {
 /** The cropped photo as a canvas, at most maxEdge px on its long side (with healing `patches`, if any). */
 export function cropSource(image, crop, maxEdge = Infinity, patches = null) {
   const sourceWidth = image.naturalWidth || image.width, sourceHeight = image.naturalHeight || image.height;
+  if (isSkewed(crop)) return skewedSource(image, skewPlan(sourceWidth, sourceHeight, crop, maxEdge), patches);
   const g = cropGeometry(sourceWidth, sourceHeight, crop);
   const scale = Math.min(1, maxEdge / Math.max(g.width, g.height));
   const output = createCanvas(Math.max(1, Math.round(g.width * scale)), Math.max(1, Math.round(g.height * scale)));
@@ -484,6 +490,46 @@ export function cropSource(image, crop, maxEdge = Infinity, patches = null) {
   ctx.rotate(crop.straighten * Math.PI / 180);
   ctx.translate(-g.cx, -g.cy);
   drawOriented(ctx, image, crop, g.W, g.H, patches);
+  return output;
+}
+
+// ---------- Crop with skew (js/skew): one inverse-mapped resample of the source ----------
+/** Source px → box px (before the output scale): turn and flip, skew, straighten and crop as one 3 × 3 matrix. */
+export function cropTransform(sourceWidth, sourceHeight, crop) {
+  const g = cropGeometry(sourceWidth, sourceHeight, crop), turns = ((crop.rotate / 90) % 4 + 4) % 4;
+  let m = [[1, 0, 0, 0, 1, 0, 0, 0, 1], [0, -1, g.W, 1, 0, 0, 0, 0, 1], [-1, 0, g.W, 0, -1, g.H, 0, 0, 1], [0, 1, 0, -1, 0, g.H, 0, 0, 1]][turns];
+  if (crop.flip) m = mul([-1, 0, g.W, 0, 1, 0, 0, 0, 1], m);
+  if (isSkewed(crop)) m = mul(skewMatrix(g.W, g.H, crop), m);
+  return { g, matrix: mul(mul(translate(g.width / 2, g.height / 2), rotation(crop.straighten)), mul(translate(-g.cx, -g.cy), m)) };
+}
+/** How to render a skewed crop at most maxEdge px long: the output size, the scale the source is drawn at first (1 unless
+ *  the result is much smaller), the part of it that is needed, and output px → px of that part. */
+export function skewPlan(sourceWidth, sourceHeight, crop, maxEdge = Infinity) {
+  const { g, matrix } = cropTransform(sourceWidth, sourceHeight, crop), shrink = Math.min(1, maxEdge / Math.max(g.outWidth, g.outHeight));
+  const width = Math.max(1, Math.round(g.outWidth * shrink)), height = Math.max(1, Math.round(g.outHeight * shrink));
+  const toOutput = mul(scaling(width / g.width, height / g.height), matrix), toSource = invert(toOutput);
+  const corners = [[0, 0], [width, 0], [width, height], [0, height]], at = corners.map(([x, y]) => project(toSource, x, y));
+  const densest = Math.max(...at.map(p => stretch(toOutput, p.x, p.y))) * 1.25, scale = densest < .8 ? densest : 1; // enough pixels for the most enlarged corner
+  const w = sourceWidth * scale, h = sourceHeight * scale, margin = Math.ceil(4 * Math.max(1, ...corners.map(([x, y]) => stretch(toSource, x, y) * scale))) + 2;
+  const x0 = Math.max(0, Math.floor(Math.min(...at.map(p => p.x)) * scale) - margin), y0 = Math.max(0, Math.floor(Math.min(...at.map(p => p.y)) * scale) - margin);
+  const x1 = Math.min(Math.max(1, Math.floor(w)), Math.ceil(Math.max(...at.map(p => p.x)) * scale) + margin), y1 = Math.min(Math.max(1, Math.floor(h)), Math.ceil(Math.max(...at.map(p => p.y)) * scale) + margin);
+  const region = { x: x0, y: y0, width: Math.max(1, x1 - x0), height: Math.max(1, y1 - y0) };
+  return { width, height, scale, sourceWidth, sourceHeight, region, matrix: mul(translate(-region.x, -region.y), mul(scaling(scale), toSource)) };
+}
+/** The part of the source a skewed crop needs, at the plan's scale, with healing patches. */
+export function skewInput(image, plan, patches = null) {
+  const { region, scale } = plan, canvas = createCanvas(region.width, region.height), ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';
+  ctx.translate(-region.x, -region.y); ctx.scale(scale, scale);
+  ctx.drawImage(image, 0, 0, plan.sourceWidth, plan.sourceHeight);
+  if (patches) for (const patch of patches) ctx.drawImage(patch.canvas, patch.x, patch.y, patch.width, patch.height);
+  return canvas;
+}
+/** On this thread: for tiny thumbs only. Everything else goes through renderCrop (js/skew/index.js). */
+function skewedSource(image, plan, patches) {
+  const input = skewInput(image, plan, patches), pixels = input.getContext('2d').getImageData(0, 0, input.width, input.height);
+  const output = createCanvas(plan.width, plan.height);
+  output.getContext('2d').putImageData(new ImageData(warp(pixels, plan.matrix, plan.width, plan.height), plan.width, plan.height), 0, 0);
   return output;
 }
 

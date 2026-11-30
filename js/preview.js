@@ -9,23 +9,33 @@ import { renderFrame } from './panels/frames.js';
 import { drawTextOverlay } from './panels/text.js';
 import { renderQueue, scheduleActiveThumb } from './photos.js';
 import { defaultAdjustments } from './presets.js';
-import { cropSource, drawTexts, frameCanvas, isIdentityCrop, renderImage, scaledCanvas } from './renderer.js';
+import { drawTexts, frameCanvas, isIdentityCrop, renderImage, scaledCanvas } from './renderer.js';
 import { $, PREVIEW_EDGE, ZOOM_MAX_EDGE, effectiveAdjustments, elements, isFilm, state, toast } from './state.js';
 import { drawClipOverlay, scheduleHistogram } from './panels/histogram.js';
+import { renderCrop } from './skew/index.js';
 import { hasHealing } from './heal/model.js';
 import { patchesFor } from './heal/render.js';
 import { drawHealOverlay } from './panels/heal.js';
 // ↑ imports
 const croppedCache = { key: '', sizes: new Map() };
 /** "Hold to compare" and Split: the cropped photo without healing (fixes are edits, so the original has the spots). */
-function originalSource(maxEdge = Infinity) { return hasHealing(state.healing) ? (isIdentityCrop(state.crop) ? state.image : cropSource(state.image, state.crop, maxEdge)) : croppedSource(maxEdge); }
+function originalSource(maxEdge = Infinity) { return hasHealing(state.healing) ? (isIdentityCrop(state.crop) ? state.image : renderCrop(state.image, state.crop, maxEdge, null, maxEdge > ZOOM_MAX_EDGE ? {} : { preview: cropKey() })) : croppedSource(maxEdge); }
+/** Frees the cached crops. Skewed ones are bitmaps, closed a task after they settle (as in dropOpticsCache). */
+function dropCroppedCache(key = '') {
+  for (const item of croppedCache.sizes.values()) if (item instanceof Promise) item.then(bitmap => setTimeout(() => bitmap.close(), 0), () => {});
+  croppedCache.sizes.clear(); croppedCache.key = key;
+}
+/** The cropped photo at a given long edge; with skew, a promise of it (resampled in a Worker). */
 function croppedSource(maxEdge = Infinity) {
   if (isIdentityCrop(state.crop) && !hasHealing(state.healing)) return state.image;
   const key = cropKey();
-  if (croppedCache.key !== key) { croppedCache.key = key; croppedCache.sizes.clear(); }
-  const crop = () => cropSource(state.image, state.crop, maxEdge, patchesFor(state.image, state.healing, state.crop, maxEdge));
+  if (croppedCache.key !== key) dropCroppedCache(key);
+  const crop = () => renderCrop(state.image, state.crop, maxEdge, patchesFor(state.image, state.healing, state.crop, maxEdge), maxEdge > ZOOM_MAX_EDGE ? {} : { preview: key });
   if (maxEdge > ZOOM_MAX_EDGE) return crop();
-  if (!croppedCache.sizes.has(maxEdge)) croppedCache.sizes.set(maxEdge, crop());
+  if (!croppedCache.sizes.has(maxEdge)) {
+    const made = crop(); croppedCache.sizes.set(maxEdge, made);
+    if (made instanceof Promise) made.catch(() => { if (croppedCache.sizes.get(maxEdge) === made) croppedCache.sizes.delete(maxEdge); });
+  }
   return croppedCache.sizes.get(maxEdge);
 }
 // The cropped source with the Lens optics applied (js/optics, in a Worker): the start of every look.
@@ -41,12 +51,17 @@ async function opticsSource(maxEdge = Infinity) {
   if (opticsNeutral(state.optics)) return croppedSource(maxEdge);
   const key = JSON.stringify([cropKey(), opticsRenderKey(state.optics)]);
   if (opticsCache.key !== key) dropOpticsCache(key);
-  if (maxEdge > ZOOM_MAX_EDGE) return renderOptics(croppedSource(maxEdge), state.optics, maxEdge);
+  if (maxEdge > ZOOM_MAX_EDGE) {
+    const { optics } = state, source = await croppedSource(maxEdge), lensed = await renderOptics(source, optics, maxEdge);
+    if (lensed !== source) source.close?.(); // a skewed crop's bitmap, ours
+    return lensed;
+  }
   if (!opticsCache.sizes.has(maxEdge)) {
-    const source = croppedSource(maxEdge), edge = Math.min(maxEdge, Math.max(source.naturalWidth || source.width, source.naturalHeight || source.height));
+    const { optics } = state, source = croppedSource(maxEdge), { width, height } = croppedSize(), edge = Math.min(maxEdge, Math.max(width, height));
+    const lensed = source instanceof Promise ? source.then(bitmap => renderOptics(bitmap, optics, maxEdge, { replaceable: true })) : renderOptics(source, optics, maxEdge, { replaceable: true });
     // A waiting preview can be taken over by a newer one at another size (js/optics/index.js): its bitmap is the
     // wrong size for this entry, so it isn't kept, and this size renders again.
-    const promise = renderOptics(source, state.optics, maxEdge, { replaceable: true }).then(bitmap => {
+    const promise = lensed.then(bitmap => {
       if (Math.abs(Math.max(bitmap.width, bitmap.height) - edge) <= 1 || opticsCache.sizes.get(maxEdge) !== promise) return bitmap;
       opticsCache.sizes.delete(maxEdge);
       return opticsSource(maxEdge);
@@ -56,7 +71,7 @@ async function opticsSource(maxEdge = Infinity) {
   }
   return opticsCache.sizes.get(maxEdge);
 }
-const croppedSize = () => { const g = cropGeo(); return { width: Math.max(1, Math.round(g.width)), height: Math.max(1, Math.round(g.height)) }; };
+const croppedSize = () => { const g = cropGeo(); return { width: Math.max(1, Math.round(g.outWidth)), height: Math.max(1, Math.round(g.outHeight)) }; };
 
 // ---------- Rendering ----------
 function renderEdge() {
@@ -85,8 +100,7 @@ function renderPreview(token) {
       const edited = edge > PREVIEW_EDGE ? frameBitmap(await renderEditOff(lensed, effectiveAdjustments(), edge, { replaceable: true }), frame) : renderImage(lensed, effectiveAdjustments(), frame, edge);
       if (token !== state.renderToken || !state.image) return;
       state.editedCanvas = edited;
-      const originalKey = JSON.stringify([frame, edge, cropKey()]);
-      if (state.originalKey !== originalKey) { state.originalCanvas = renderImage(originalSource(edge), defaultAdjustments, frame, edge); state.originalKey = originalKey; }
+      syncOriginal(frame, edge);
       elements.canvas.width = state.editedCanvas.width; elements.canvas.height = state.editedCanvas.height;
       applyZoom();
       drawPreview(); scheduleActiveThumb();
@@ -99,6 +113,18 @@ function renderPreview(token) {
       renderQueue.pump();
     }
   }, 0);
+}
+/** The original for Hold to compare and Split, in this frame and size. With skew it follows a moment later. */
+function syncOriginal(frame, edge) {
+  const key = JSON.stringify([frame, edge, cropKey()]); if (state.originalKey === key) return;
+  const show = source => { state.originalCanvas = renderImage(source, defaultAdjustments, frame, edge); state.originalKey = key; };
+  const source = originalSource(edge);
+  if (!(source instanceof Promise)) { show(source); return; }
+  state.originalKey = key; state.originalCanvas = null;
+  source.then(bitmap => {
+    if (state.originalKey !== key || !state.image) return;
+    show(bitmap); if (state.holding || state.split !== null) { drawPreview(); drawFullscreen(); }
+  }).catch(error => { if (state.originalKey === key) state.originalKey = ''; if (error?.name !== 'AbortError') console.error(error); });
 }
 function drawPreview() {
   const source = state.holding ? state.originalCanvas : state.editedCanvas;
@@ -325,4 +351,4 @@ fullscreen.dialog.addEventListener('close', () => {
 });
 
 // ↓ shared with other editor modules (generated by the v3 split)
-export { adjustFull, applyZoom, closeFullscreen, croppedCache, croppedSize, croppedSource, originalSource, drawPreview, dropOpticsCache, frameBitmap, opticsSource, renderEditOff, scheduleRender, setHolding, setSplit, setZoom, stepZoom };
+export { adjustFull, applyZoom, closeFullscreen, croppedSize, croppedSource, drawPreview, dropCroppedCache, dropOpticsCache, frameBitmap, opticsSource, renderEditOff, scheduleRender, setHolding, setSplit, setZoom, stepZoom, syncOriginal };

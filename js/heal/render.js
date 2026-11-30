@@ -5,7 +5,8 @@
 // reuses the patches before it. Later strokes see earlier ones (a clone can copy a healed area).
 import { blendPatch } from './blend.js';
 import { hasHealing, strokeGeometry, strokeMask } from './model.js';
-import { cropGeometry } from '../renderer.js';
+import { cropGeometry, cropTransform, skewPlan } from '../renderer.js';
+import { invert, isSkewed, project } from '../skew/geometry.js';
 
 const cache = new WeakMap(); // image → Map(scale → { keys: [], patches: [] })
 const sizeOf = image => ({ width: image.naturalWidth || image.width, height: image.naturalHeight || image.height });
@@ -14,6 +15,7 @@ const newCanvas = (width, height) => (typeof OffscreenCanvas !== 'undefined' && 
 /** The scale cropSource draws `image` at for `maxEdge` (render px per image px). */
 export function healScale(image, crop, maxEdge = Infinity) {
   const { width, height } = sizeOf(image), g = cropGeometry(width, height, crop);
+  if (isSkewed(crop)) return skewPlan(width, height, crop, maxEdge).scale;
   return Math.min(1, maxEdge / Math.max(g.width, g.height));
 }
 
@@ -83,12 +85,8 @@ export function healPatches(image, healing, scale = 1) {
 /** Patches for a cropSource call (null when there is nothing to heal). */
 export const patchesFor = (image, healing, crop, maxEdge) => (hasHealing(healing) ? healPatches(image, healing, healScale(image, crop, maxEdge)) : null);
 
-/** Image px → crop-output px (before scaling), the same transform as cropSource; and its inverse. */
-export function cropMatrix(crop, width, height) {
-  const g = cropGeometry(width, height, crop);
-  let m = new DOMMatrix().translate(g.width / 2, g.height / 2).rotate(crop.straighten).translate(-g.cx, -g.cy);
-  if (crop.flip) m = m.translate(g.W, 0).scale(-1, 1);
-  const turns = ((crop.rotate / 90) % 4 + 4) % 4;
-  if (turns === 1) m = m.translate(g.W, 0).rotate(90); else if (turns === 2) m = m.translate(g.W, g.H).rotate(180); else if (turns === 3) m = m.translate(0, g.H).rotate(-90);
-  return { matrix: m, inverse: m.inverse(), g };
+/** Image px → crop-box px (before scaling), the same transform as cropSource, and its inverse, as point functions. */
+export function cropMapping(crop, width, height) {
+  const { g, matrix } = cropTransform(width, height, crop), inverse = invert(matrix);
+  return { g, toBox: (x, y) => project(matrix, x, y), toImage: (x, y) => project(inverse, x, y) };
 }

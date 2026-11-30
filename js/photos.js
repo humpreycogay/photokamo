@@ -20,12 +20,13 @@ import { frameFor, syncApplyButtons, syncFramePreview } from './panels/frames.js
 import { formatLens, lensEdits, lensProfileState, lensSummary } from './panels/lens.js';
 import { ensureTextFonts, textUi } from './panels/text.js';
 import { defaultAdjustments, defaultBorder, frames, presets } from './presets.js';
-import { adjustFull, croppedCache, dropOpticsCache, renderEditOff, scheduleRender, setHolding } from './preview.js';
+import { adjustFull, dropCroppedCache, dropOpticsCache, renderEditOff, scheduleRender, setHolding } from './preview.js';
 import { createRenderQueue } from './render-queue.js';
 import { emptyHealing, hasHealing } from './heal/model.js';
 import { patchesFor } from './heal/render.js';
 import { beforeOpen, photoChanged, photoOpened, photosRemoved, sessionChanged } from './session/recovery.js';
-import { applyAdjustments, cropSource, defaultCrop, drawTexts, frameCanvas, isIdentityCrop, renderEdit } from './renderer.js';
+import { applyAdjustments, defaultCrop, drawTexts, frameCanvas, isIdentityCrop, renderEdit } from './renderer.js';
+import { renderCrop } from './skew/index.js';
 import { $, PRESETS, PREVIEW_EDGE, app, clampToRange, controlSpec, currentPreset, effectiveValue, elements, isFilm, mobileQuery, state, toast } from './state.js';
 // ↑ imports
 const MAX_PHOTOS = 50, THUMB_EDGE = 256, MAX_FILE_BYTES = 40 * 1024 * 1024;
@@ -156,7 +157,7 @@ function releaseImage() {
   state.fullRender?.bitmap?.close?.(); state.fullRender = null;
   dropEnginePreview();
   state.image = null; state.imageId++; state.originalKey = ''; state.originalCanvas = null; state.editedCanvas = null;
-  croppedCache.key = ''; croppedCache.sizes.clear(); cropUi.thumb?.close?.(); cropUi.thumb = null; cropUi.thumbId = -1; dropOpticsCache();
+  dropCroppedCache(); cropUi.thumb?.close?.(); cropUi.thumb = null; cropUi.thumbId = -1; dropOpticsCache();
   freeExport();
 }
 function showPhoto(target, image) {
@@ -376,7 +377,7 @@ function mergeSettings(target, source, parts) {
   if (parts.lens) settings.optics = normalizeOptics(source.optics);
   if (parts.frame) settings.frame = structuredClone(source.frame);
   if (parts.text) settings.text = cloneTexts(source.text);
-  // Crop: the ratio only, centred at zoom 1 on each photo (their rotation, flip and straighten stay).
+  // Crop: the ratio only, centred at zoom 1 on each photo (their rotation, flip, straighten and skew stay).
   if (parts.crop) settings.crop = fitRatio({ ...settings.crop, ratio: source.crop.ratio, swapped: source.crop.swapped, platform: source.crop.platform ?? null, x: .5, y: .5, zoom: 1 }, photoSize(target));
   return settings;
 }
@@ -493,14 +494,18 @@ async function renderPhotoEdit(photo, { edge = Infinity, quality = 'full', from 
   const image = thumb ? photo.thumb : inView ? state.image : await decodeImage(photo.file);
   if (job?.stale) return null;
   const workEdge = thumb || look.engine === PRESETS ? edge : Infinity;
-  const cropped = isIdentityCrop(crop) && !hasHealing(settings.healing) ? image : cropSource(image, crop, workEdge, patchesFor(image, settings.healing, crop, workEdge));
-  const source = await renderOptics(cropped, settings.optics, workEdge);
+  const cropped = isIdentityCrop(crop) && !hasHealing(settings.healing) ? image : await renderCrop(image, crop, workEdge, patchesFor(image, settings.healing, crop, workEdge));
+  if (job?.stale) { if (cropped !== image) cropped.close?.(); return null; }
+  const source = await renderOptics(cropped, settings.optics, workEdge), skewed = cropped instanceof ImageBitmap; // a skewed crop's bitmap is ours to close
+  if (skewed && source !== cropped) cropped.close();
   if (job?.stale) return null;
   // `raw`: the image Adjust receives (Auto, plan_workflow.md Task 3 C1): the optics output on Basic, the engine output on film.
   if (raw && look.engine === PRESETS) return { image: source, tint: null, settings };
   if (look.engine === PRESETS) {
     const large = Math.min(workEdge, Math.max(source.naturalWidth || source.width, source.naturalHeight || source.height)) > PREVIEW_EDGE;
-    return { image: large ? await renderEditOff(source, adjustmentsFor(settings), workEdge) : renderEdit(source, adjustmentsFor(settings), workEdge), tint: null, settings };
+    const edited = large ? await renderEditOff(source, adjustmentsFor(settings), workEdge) : renderEdit(source, adjustmentsFor(settings), workEdge);
+    if (skewed && source !== edited) source.close();
+    return { image: edited, tint: null, settings };
   }
   const module = await loadEngine(look.engine);
   onEngine?.(module);
@@ -510,8 +515,8 @@ async function renderPhotoEdit(photo, { edge = Infinity, quality = 'full', from 
   // frame, so the look is the same.
   const sw = source.naturalWidth || source.width, sh = source.naturalHeight || source.height, shrink = !preview && edge < Math.max(sw, sh);
   const input = shrink ? await createImageBitmap(source, { resizeWidth: Math.max(1, Math.round(sw * edge / Math.max(sw, sh))), resizeHeight: Math.max(1, Math.round(sh * edge / Math.max(sw, sh))), resizeQuality: 'high' })
-    : source !== cropped ? source : await createImageBitmap(source); // a fresh optics bitmap is ours to close
-  if (shrink && source !== cropped) source.close?.();
+    : source !== cropped || skewed ? source : await createImageBitmap(source); // a fresh optics bitmap is ours to close
+  if (shrink && (source !== cropped || skewed)) source.close?.();
   const rendered = await module.render(input, cloneParams(params), { quality, onProgress });
   input.close();
   if (job?.stale) return null;
