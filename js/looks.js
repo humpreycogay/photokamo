@@ -292,8 +292,8 @@ function buildShareLooks() {
 const escapeHtml = text => text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 function buildLooks() {
   const presetTile = preset => `<button class="look-tile" type="button" data-preset="${preset.id}" aria-pressed="false"><span class="look-thumb" aria-hidden="true"><canvas width="200" height="200"></canvas></span><span class="look-tile-name">${preset.name}</span></button>`;
-  // Film and Basic tiles use the same bundled sample photo; Film canvases are rendered by Kamo below.
-  const filmTile = look => `<button class="look-tile" type="button" data-film="${look.id}" aria-pressed="false"><span class="look-thumb" aria-hidden="true"><canvas width="200" height="200"></canvas><span class="look-badge" hidden></span></span><span class="look-tile-name">${escapeHtml(look.name)}</span></button>`;
+  // Film and Basic tiles show the same bundled sample photo; Film tiles are pre-rendered images (loadFilmThumbs).
+  const filmTile = look => `<button class="look-tile" type="button" data-film="${look.id}" aria-pressed="false"><span class="look-thumb" aria-hidden="true"><img alt="" width="200" height="200" decoding="async" fetchpriority="low"><span class="look-badge" hidden></span></span><span class="look-tile-name">${escapeHtml(look.name)}</span></button>`;
   // Order in All: the Basic presets (their own group), then the film looks by style (lookStyles).
   elements.lookGrid.innerHTML = [...presets.map(presetTile), ...lookStyles.flatMap(([style]) => filmTileLooks.filter(look => look.style === style).map(filmTile))].join('');
   elements.lookGrid.addEventListener('click', event => {
@@ -313,6 +313,7 @@ function buildLooks() {
     state.filter = chip.dataset.filter; syncLooks();
   });
   renderPresetPreviews();
+  whenIdle().then(loadFilmThumbs);
 }
 const BASIC_FILTER = 'basic';
 // ---------- Search and tags (plan_workflow.md Task 1): on top of the style chips and Favorites ----------
@@ -528,19 +529,46 @@ function pickLook(id) {
 }
 
 
-// Film tile thumbnails (Open decision 3: rendered on the device, lazily). A tile renders when it first comes near the
-// screen, one at a time in idle time, from the same sample as Basic: the Kamo engine (code, data, Worker) loads only
-// once a film tile is actually seen, never on a plain page load.
-const filmThumbs = { image: null, queue: [], running: false, module: null, source: null, users: new Set(), observer: null };
+// Film tile thumbnails (Open decision 3): pre-rendered from the sample by tools/look-thumbs.html (images/looks/), loaded
+// in idle time so they are there before a photo opens. Only a tile without its image, or an imported My look, renders on
+// the device. The Kamo engine (code, data, Worker) starts once a film tile is seen, never on a plain page load.
+const filmThumbs = { image: null, queue: [], running: false, module: null, source: null, users: new Set(), observer: null, warmed: false };
 const whenIdle = () => new Promise(resolve => (window.requestIdleCallback || (callback => setTimeout(callback, 50)))(resolve, { timeout: 1000 }));
 function renderFilmPreviews(image) {
   filmThumbs.image = image;
   const observer = new IntersectionObserver(entries => {
-    for (const entry of entries) if (entry.isIntersecting) { observer.unobserve(entry.target); filmThumbs.queue.push(entry.target); }
+    for (const { isIntersecting, target } of entries) if (isIntersecting) {
+      observer.unobserve(target);
+      if ('thumbPending' in target.dataset) filmThumbs.queue.push(target); else warmFilmEngine();
+    }
     pumpFilmThumbs();
   }, { rootMargin: '200px' });
   filmThumbs.observer = observer; // My looks without a thumbnail (imported from a file) join the same queue
   for (const tile of elements.lookGrid.querySelectorAll('[data-film],[data-thumb-pending]')) observer.observe(tile);
+}
+/** Loads the film tiles' images; one that is missing is rendered on the device instead (pumpFilmThumbs). */
+function loadFilmThumbs() {
+  for (const tile of elements.lookGrid.querySelectorAll('[data-film]')) {
+    const image = tile.querySelector('img');
+    image.addEventListener('load', () => image.parentElement.classList.add('has-preview'), { once: true });
+    image.addEventListener('error', () => {
+      const canvas = document.createElement('canvas'); canvas.width = canvas.height = 200;
+      image.replaceWith(canvas); tile.dataset.thumbPending = ''; filmThumbs.observer?.observe(tile);
+    }, { once: true });
+    image.src = filmLookById(tile.dataset.film).thumb;
+  }
+}
+/** Film tiles are on screen: starts the engine, so the first look chosen doesn't wait for all of it. */
+async function warmFilmEngine() {
+  if (filmThumbs.warmed) return;
+  filmThumbs.warmed = true;
+  await whenIdle();
+  syncDownloadBadges();
+  try {
+    const module = await loadEngine('kamo-film-engine');
+    await module.warm(expandLook(module, filmTileLooks[0].values['kamo-film-engine']));
+    syncDownloadBadges();
+  } catch (error) { filmThumbs.warmed = false; if (error?.name !== 'AbortError') console.warn('Could not start Kamo early.', error); }
 }
 /** A My look's missing thumbnail, rendered from the sample and kept with the look. */
 async function renderMyLookThumb(module, look) {

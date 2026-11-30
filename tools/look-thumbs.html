@@ -28,11 +28,12 @@
 </head>
 <body>
   <h1>Film look thumbnails</h1>
-  <p>Renders a square crop of <code>images/model.jpg</code> through every look in <code>js/film-looks.js</code> at full quality, with the look's
-    Kamo, then saves each one as a small JPEG. Download the ZIP and unzip it into <code>images/looks/</code>.</p>
+  <p>Renders <code>images/model.jpg</code> through every look in <code>js/film-looks.js</code> the way the app's tiles were rendered on
+    the device (a 400 px preview, cropped square), and saves each one as a small WebP. Download the ZIP and unzip it into
+    <code>images/looks/</code>. Do this again after changing a look, the sample or the engine.</p>
   <form id="options">
-    <label>Size (px)<input id="size" type="number" min="64" max="512" step="8" value="240"></label>
-    <label>Render edge (px)<input id="edge" type="number" min="128" max="2048" step="32" value="480"></label>
+    <label>Size (px)<input id="size" type="number" min="64" max="512" step="8" value="200"></label>
+    <label>Render edge (px)<input id="edge" type="number" min="128" max="2048" step="16" value="400"></label>
     <label>Target size (KB)<input id="target" type="number" min="3" max="40" step="1" value="8"></label>
     <label>Face position (0 top – 1 bottom)<input id="focus" type="number" min="0" max="1" step="0.05" value="0.3"></label>
     <label>Looks<select id="only"><option value="">All looks</option></select></label>
@@ -63,18 +64,23 @@
     function loadImage(src) {
       return new Promise((resolve, reject) => { const image = new Image(); image.onload = () => resolve(image); image.onerror = () => reject(new Error(`Could not load ${src}`)); image.src = src; });
     }
-    /** Square crop of the sample (face centred horizontally, `focus` from the top), `edge` px. */
-    async function sampleSquare(edge, focus) {
+    /** A copy of the sample, `edge` px on its long side (pumpFilmThumbs in js/looks.js). */
+    async function sampleCopy(edge) {
       const image = await loadImage('../images/model.jpg');
-      const side = Math.min(image.naturalWidth, image.naturalHeight);
-      const canvas = new OffscreenCanvas(edge, edge);
-      canvas.getContext('2d').drawImage(image, (image.naturalWidth - side) / 2, (image.naturalHeight - side) * focus, side, side, 0, 0, edge, edge);
-      return createImageBitmap(canvas);
+      const scale = Math.min(1, edge / Math.max(image.naturalWidth, image.naturalHeight));
+      return createImageBitmap(image, { resizeWidth: Math.round(image.naturalWidth * scale), resizeHeight: Math.round(image.naturalHeight * scale), resizeQuality: 'high' });
     }
-    /** JPEG near the target size: lower the quality until it fits (not below 0.5). */
+    /** Square crop of `source`, `focus` from the top (drawCover in js/looks.js). */
+    function square(source, size, focus) {
+      const canvas = new OffscreenCanvas(size, size), side = Math.min(source.width, source.height);
+      canvas.getContext('2d').drawImage(source, (source.width - side) / 2, (source.height - side) * focus, side, side, 0, 0, size, size);
+      return canvas;
+    }
+    /** WebP near the target size: lower the quality until it fits (not below 0.5). */
     async function encode(canvas, targetBytes) {
       let quality = 0.86, blob;
-      do { blob = await canvas.convertToBlob({ type: 'image/jpeg', quality }); quality -= 0.04; } while (blob.size > targetBytes && quality >= 0.5);
+      do { blob = await canvas.convertToBlob({ type: 'image/webp', quality }); quality -= 0.04; } while (blob.size > targetBytes && quality >= 0.5);
+      if (blob.type !== 'image/webp') throw new Error('this browser cannot write WebP');
       return blob;
     }
 
@@ -84,7 +90,7 @@
       const size = Number($('#size').value), edge = Number($('#edge').value), target = Number($('#target').value) * 1024, focus = Number($('#focus').value);
       const looks = filmLooks.filter(look => !$('#only').value || look.id === $('#only').value);
       $('#run').disabled = $('#zip').disabled = true; $('#grid').innerHTML = ''; files = [];
-      const source = await sampleSquare(edge, focus);
+      const source = await sampleCopy(edge);
       // Group by engine so each engine loads once and is stopped before the next.
       const byEngine = Map.groupBy(looks, look => look.engine[0]);
       let done = 0;
@@ -95,10 +101,8 @@
         for (const look of group) {
           status(`Rendering ${++done} of ${looks.length}: ${look.name} with ${engineById(engineId).label}…`);
           try {
-            const raw = await module.render(source, expandLook(module, look.values[engineId]), { quality: 'full' });
-            const canvas = new OffscreenCanvas(size, size);
-            const ctx = canvas.getContext('2d'); ctx.imageSmoothingQuality = 'high';
-            ctx.drawImage(raw, 0, 0, size, size); raw.close?.();
+            const raw = await module.render(source, expandLook(module, look.values[engineId]), { quality: 'preview' });
+            const canvas = square(raw, size, focus); raw.close?.();
             const blob = await encode(canvas, target);
             files.push({ name: look.thumb.split('/').pop(), blob });
             addItem(look, engineId, blob);

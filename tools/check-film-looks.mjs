@@ -1,5 +1,6 @@
 // Validate the Kamo-only built-in film catalog (node tools/check-film-looks.mjs): one recipe per
 // calibrated stock, and one tile per other entry of Kamo's Preset menu (the engine demo's 71 + 10 extreme looks).
+import { existsSync } from 'node:fs';
 const repo = new URL('..', import.meta.url).pathname.replace(/\/$/, '');
 const { filmLooks } = await import(`${repo}/js/film-looks.js`);
 const kamo = await import(`${repo}/js/engines/kamo-film-engine/params.js`);
@@ -11,6 +12,7 @@ const fail = message => { errors++; console.log('ERR', message); };
 
 for (const look of filmLooks) {
   if (ids.has(look.id)) fail(`duplicate id ${look.id}`); ids.add(look.id);
+  if (!existsSync(`${repo}/${look.thumb}`)) fail(`${look.id} has no ${look.thumb} (tools/look-thumbs.html)`);
   if (look.engine.length !== 1 || look.engine[0] !== ENGINE || Object.keys(look.values).join() !== ENGINE) fail(`${look.id} is not Kamo-only`);
   if (!['film', 'bw', 'creative'].includes(look.style)) fail(`${look.id} unknown style ${look.style}`);
   const values = look.values[ENGINE] || {};
