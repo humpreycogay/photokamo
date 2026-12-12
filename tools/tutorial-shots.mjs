@@ -66,7 +66,7 @@ async function openApp(layout, theme) {
     if (!existsSync(file) || !statSync(file).isFile()) return route.fulfill({ status: 404, body: 'not found' });
     route.fulfill({ status: 200, body: readFileSync(file), contentType: types[file.split('.').pop()] || 'application/octet-stream' });
   });
-  await context.addInitScript(theme => { localStorage.setItem('photokamo:theme', theme); localStorage.setItem('photokamo:tutorial-seen', 'edit,collage'); localStorage.setItem('photokamo:recovery', 'off'); }, theme);
+  await context.addInitScript(theme => { localStorage.setItem('photokamo:theme', theme); localStorage.setItem('photokamo:recovery', 'off'); }, theme);
   const page = await context.newPage();
   page.on('pageerror', error => { console.error('page error:', error.message); process.exitCode = 1; });
   await page.goto(`${base}?dev`); await page.waitForSelector('#splash', { state: 'detached', timeout: 30000 });
