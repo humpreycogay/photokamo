@@ -28,7 +28,6 @@ import { beforeOpen, photoChanged, photoOpened, photosRemoved, sessionChanged } 
 import { applyAdjustments, defaultCrop, drawTexts, frameCanvas, isIdentityCrop, renderEdit } from './renderer.js';
 import { renderCrop } from './skew/index.js';
 import { $, PRESETS, PREVIEW_EDGE, app, clampToRange, controlSpec, currentPreset, effectiveValue, elements, isFilm, mobileQuery, state, toast } from './state.js';
-import { offerTutorial } from './tutorial.js';
 // ↑ imports
 const MAX_PHOTOS = 50, THUMB_EDGE = 256, MAX_FILE_BYTES = 40 * 1024 * 1024;
 const photoById = id => app.photos.find(photo => photo.id === id) || null;
@@ -173,7 +172,7 @@ function showPhoto(target, image) {
   elements.fileChip.setAttribute('aria-label', `${target.name}, ${image.naturalWidth} by ${image.naturalHeight} pixels. Photo options`);
   elements.cropStage.hidden = document.body.dataset.tab !== 'crop';
   syncFramePreview(target);
-  updateButtons(); syncControls(); scheduleRender(); offerTutorial();
+  updateButtons(); syncControls(); scheduleRender();
 }
 /** Closes the photo in view; the next one (or the start screen) comes into view. */
 function closePhoto() { const current = activePhoto(); if (current) removePhotos([current.id]); }

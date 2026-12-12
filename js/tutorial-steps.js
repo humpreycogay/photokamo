@@ -10,14 +10,14 @@ export const tours = {
     { id: 'compare', title: 'Compare with the original', text: 'Press and hold to see your photo without edits. Let go to see your edit again.', alt: 'The Hold to compare button, outlined.' },
     { id: 'photos', title: 'Work on many photos', text: 'Press + to add more photos. Tick the ones you want, then use Apply to give them all the same look.', alt: 'The + button after the open photos, outlined.' },
     { id: 'collage', title: 'Make a collage', text: 'This button opens your photos in Collage Studio. It uses the photos you ticked, or all of them. You need at least two.', alt: 'The Create collage button next to the open photos, outlined.' },
-    { id: 'save', title: 'Save your photo', text: 'Press the green button at the top right, choose the file type and size, then download. Your photos never leave this device. To see this tutorial again, press the ? button at the top.', alt: 'The button that saves the photo, outlined in the top bar.' }
+    { id: 'save', title: 'Save your photo', text: 'Press the green button at the top right, choose the file type and size, then download. Your photos never leave this device.', alt: 'The button that saves the photo, outlined in the top bar.' }
   ] },
   collage: { name: 'Collage Studio', steps: [
     { id: 'layouts', title: 'Choose a layout', text: 'Scroll through scrapbook pages, polaroids, framed pairs, ready-made styles and plain grids. Tap one and your photos fill it.', alt: 'The collage layouts, outlined.' },
     { id: 'photo', title: 'Place each photo', text: 'Tap a photo in the collage, then drag to move it. Its zoom, angle and swap controls appear in the panel. Edit this photo opens it in Photo Editor.', alt: 'A collage with one photo selected and outlined.' },
     { id: 'paper', title: 'Pick the paper', text: 'The Paper tab sets the colour behind your photos. Border Settings, the tab after it, sets spacing and corners.', alt: 'The Paper tab, outlined, with the paper colours below it.' },
     { id: 'stickers', title: 'Add text and stickers', text: 'The last tab adds titles, captions and stickers. Drag them anywhere on the page.', alt: 'The Stickers tab, outlined, with the text and sticker controls below it.' },
-    { id: 'save', title: 'Save your collage', text: 'Save the finished page as one picture. To see this tutorial again, press the ? button at the top.', alt: 'The button that saves the collage, outlined in the top bar.' }
+    { id: 'save', title: 'Save your collage', text: 'Save the finished page as one picture.', alt: 'The button that saves the collage, outlined in the top bar.' }
   ] }
 };
 export const pictureName = (tour, id, layout, theme) => `images/tutorial/${tour}-${id}-${layout}-${theme}.webp`;

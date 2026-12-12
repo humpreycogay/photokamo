@@ -6,7 +6,7 @@ The tutorial popup shows real screenshots of PhotoKamo. They do not update thems
 | What | Where |
 |---|---|
 | Steps: order, titles, text, picture descriptions | `js/tutorial-steps.js` |
-| Popup behaviour (shown once, Next/Back, ? buttons) | `js/tutorial.js`, `#tutorialDialog` in `index.html`, end of `css/styles.css` |
+| Popup behaviour (? buttons, Next/Back) | `js/tutorial.js`, `#tutorialDialog` in `index.html`, end of `css/styles.css` |
 | How each picture is taken | `recipes` in `tools/tutorial-shots.mjs` |
 | Pictures | `images/tutorial/<tour>-<step>-<desktop or phone>-<dark or light>.webp` |
 
@@ -50,5 +50,5 @@ Check the step's text and `alt` in `js/tutorial-steps.js` at the same time: they
 2. Add or remove the matching recipe, `<tour>-<id>`, in `tools/tutorial-shots.mjs`.
 3. Take the new pictures and delete the old ones. `--check` lists missing and unused files.
 
-## See it again
-The ? button in the top bar or on the home page opens it. To test the first visit, run `localStorage.removeItem('photokamo:tutorial-seen')` in the console and reload. Browser scripts that drive the app must set that key to `edit,collage` first, or the popup covers the page (`tools/v3-baseline.mjs` does).
+## Open it
+The ? button in the top bar or on the home page opens it. It never opens by itself.

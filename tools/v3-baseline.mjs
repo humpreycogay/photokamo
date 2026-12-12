@@ -21,7 +21,6 @@ async function fresh() {
     if (!existsSync(file) || !statSync(file).isFile()) return route.fulfill({ status: 404, body: 'not found' });
     route.fulfill({ status: 200, body: readFileSync(file), contentType: types[file.split('.').pop()] || 'application/octet-stream' });
   });
-  await ctx.addInitScript(() => localStorage.setItem('photokamo:tutorial-seen', 'edit,collage')); // the first-visit tutorial would cover the page
   const page = await ctx.newPage();
   page.on('console', m => { if (['error', 'warning'].includes(m.type())) logs.push(`${m.type()}: ${m.text()}`); });
   page.on('pageerror', e => logs.push('pageerror: ' + e.message));
